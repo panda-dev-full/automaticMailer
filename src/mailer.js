@@ -1,7 +1,7 @@
 require('dotenv').config();
 const nodemailer = require('nodemailer');
 const { prisma } = require('./prismaClient');
-const { parseAttachmentsJson, attachmentsToNodemailer } = require('./attachments');
+const { parseAttachmentsJson, attachmentsToNodemailer, assertGmailMessageSize } = require('./attachments');
 
 let transporter = null;
 let cachedKey = null;
@@ -104,6 +104,10 @@ async function runProcessQueue() {
     try {
       log('log', `Envoi vers ${email.to}`, `id=${email.id}`);
       const attachments = attachmentsToNodemailer(parseAttachmentsJson(email.attachmentsJson));
+      assertGmailMessageSize(
+        parseAttachmentsJson(email.attachmentsJson),
+        email.bodyHtml,
+      );
       const mailOptions = {
         from: mailUser,
         to: email.to,

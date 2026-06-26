@@ -17,6 +17,31 @@
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Google Picker : centrer et afficher au-dessus du panel */
+    .picker-dialog-bg {
+      z-index: 99998 !important;
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      opacity: 0.6 !important;
+    }
+    .picker-dialog {
+      z-index: 99999 !important;
+      position: fixed !important;
+      top: 50% !important;
+      left: 50% !important;
+      transform: translate(-50%, -50%) !important;
+      margin: 0 !important;
+    }
+    .picker-dialog-content {
+      width: 900px !important;
+      max-width: 95vw !important;
+      height: 550px !important;
+      max-height: 85vh !important;
+    }
+  </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
   <div class="max-w-6xl mx-auto px-4 py-10">
@@ -102,10 +127,32 @@
               placeholder="<h1>Bonjour !</h1><p>Votre message ici...</p>"></textarea>
           </div>
           <div>
-            <label for="templateAttachments" class="block text-sm font-medium text-slate-300 mb-1">Pièces jointes</label>
-            <input type="file" id="templateAttachments" name="attachments" multiple
-              class="w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-indigo-600 file:text-white file:font-medium hover:file:bg-indigo-500" />
-            <p class="text-xs text-slate-500 mt-1">Max 10 Mo par fichier. PDF, images, documents…</p>
+            <label class="block text-sm font-medium text-slate-300 mb-1">Pièces jointes</label>
+            <div class="flex flex-wrap gap-2 mb-2">
+              <button type="button" id="templateAddFilesBtn"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-medium transition">
+                + Fichiers locaux
+              </button>
+              <button type="button" id="templateDriveBtn"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-medium transition">
+                + Google Drive
+              </button>
+            </div>
+            <input type="file" id="templateAttachments" class="hidden" multiple />
+            <ul id="templatePendingList" class="space-y-1 mb-2"></ul>
+            <p id="templateAttachCount" class="text-xs text-slate-500">0 / 25 fichiers · max 10 Mo/fichier · 18 Mo total (Gmail)</p>
+            <p class="text-xs text-slate-500 mt-1">Drive : ouvre le dossier configuré dans .env · cochez puis « Sélectionner ».</p>
+            <details id="driveHelp" class="mt-2 text-xs text-slate-500">
+              <summary class="cursor-pointer text-sky-400 hover:text-sky-300">Google Drive bloqué ? (mode test Google)</summary>
+              <ol class="mt-2 ml-4 list-decimal space-y-1 text-slate-400">
+                <li>Ouvrez <a href="https://console.cloud.google.com/apis/credentials/consent" target="_blank" rel="noopener" class="text-sky-400 underline">OAuth consent screen</a></li>
+                <li>Section <strong>Utilisateurs test</strong> → <strong>+ Ajouter des utilisateurs</strong></li>
+                <li>Ajoutez le Gmail avec lequel vous vous connectez (ex. celui configuré dans le panel)</li>
+                <li>Clé API → restrictions HTTP : ajoutez <code class="text-sky-300">http://localhost:5000/*</code></li>
+                <li>Dossier Drive : ajoutez <code class="text-sky-300">GOOGLE_DRIVE_FOLDER_ID</code> dans <code class="text-sky-300">.env</code> (ID ou URL du dossier)</li>
+                <li>Rechargez cette page et réessayez <strong>+ Google Drive</strong></li>
+              </ol>
+            </details>
           </div>
           <div id="existingAttachments" class="hidden space-y-2">
             <p class="text-sm font-medium text-slate-300">Fichiers actuels</p>
@@ -153,10 +200,21 @@
               placeholder="alice@example.com, bob@example.com, charlie@example.com"></textarea>
           </div>
           <div>
-            <label for="campaignAttachments" class="block text-sm font-medium text-slate-300 mb-1">Pièces jointes supplémentaires (optionnel)</label>
-            <input type="file" id="campaignAttachments" name="attachments" multiple
-              class="w-full text-sm text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-emerald-600 file:text-white file:font-medium hover:file:bg-emerald-500" />
-            <p class="text-xs text-slate-500 mt-1">S'ajoutent aux pièces jointes du template sélectionné.</p>
+            <label class="block text-sm font-medium text-slate-300 mb-1">Pièces jointes supplémentaires (optionnel)</label>
+            <div class="flex flex-wrap gap-2 mb-2">
+              <button type="button" id="campaignAddFilesBtn"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-medium transition">
+                + Fichiers locaux
+              </button>
+              <button type="button" id="campaignDriveBtn"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-medium transition">
+                + Google Drive
+              </button>
+            </div>
+            <input type="file" id="campaignAttachments" class="hidden" multiple />
+            <ul id="campaignPendingList" class="space-y-1 mb-2"></ul>
+            <p id="campaignAttachCount" class="text-xs text-slate-500">0 / 25 fichiers · max 18 Mo total avec le template (Gmail)</p>
+            <p class="text-xs text-slate-500 mt-1">Drive : cochez plusieurs fichiers, puis « Sélectionner ».</p>
           </div>
           <button type="submit"
             class="w-full py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition disabled:opacity-50">
@@ -210,9 +268,161 @@
     </section>
   </div>
 
+  <script async defer src="https://apis.google.com/js/api.js" onload="gapiLoaded()"></script>
+  <script async defer src="https://accounts.google.com/gsi/client" onload="gisLoaded()"></script>
   <script>
     const API = '/api';
+    const MAX_ATTACHMENTS = 25;
+    const MAX_FILE_SIZE = 10 * 1024 * 1024;
+    const GMAIL_MAX_TOTAL = 18 * 1024 * 1024;
     const fetchOpts = { credentials: 'include' };
+
+    const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+
+    let googleConfig = { enabled: false };
+    let driveAccessToken = null;
+    let pickerInited = false;
+    let gisInited = false;
+    let driveTokenClient = null;
+    let pickerLoadPromise = null;
+    let activeDriveManager = null;
+
+    window.gapiLoaded = function gapiLoaded() {
+      if (pickerLoadPromise) return;
+      pickerLoadPromise = new Promise((resolve, reject) => {
+        gapi.load('client:picker', async () => {
+          try {
+            await gapi.client.load('https://www.googleapis.com/discovery/v1/apis/drive/v3/rest');
+            pickerInited = true;
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        });
+      });
+    }
+
+    window.gisLoaded = function gisLoaded() {
+      gisInited = true;
+    }
+
+    function ensureDriveReady() {
+      if (!gisInited) {
+        return Promise.reject(new Error('Connexion Google en cours de chargement, réessayez.'));
+      }
+      if (!pickerInited && pickerLoadPromise) {
+        return pickerLoadPromise;
+      }
+      if (!pickerInited) {
+        return Promise.reject(new Error('Google Picker non chargé. Rechargez la page.'));
+      }
+      return Promise.resolve();
+    }
+
+    function initDriveTokenClient() {
+      if (driveTokenClient || !googleConfig.clientId) return;
+      driveTokenClient = google.accounts.oauth2.initTokenClient({
+        client_id: googleConfig.clientId,
+        scope: DRIVE_SCOPE,
+        callback: () => {},
+      });
+    }
+
+    function requestDriveToken() {
+      return new Promise((resolve, reject) => {
+        if (!googleConfig.enabled) {
+          reject(new Error('Google Drive non configuré dans .env'));
+          return;
+        }
+        initDriveTokenClient();
+        driveTokenClient.callback = (response) => {
+          if (response.error) {
+            if (response.error === 'access_denied') showDriveAccessHelp();
+            reject(new Error(response.error));
+            return;
+          }
+          driveAccessToken = response.access_token;
+          resolve(response.access_token);
+        };
+        driveTokenClient.error_callback = () => {
+          showDriveAccessHelp();
+          reject(new Error('access_denied'));
+        };
+        driveTokenClient.requestAccessToken({
+          prompt: driveAccessToken ? '' : 'consent',
+        });
+      });
+    }
+
+    function normalizePickerDocs(data) {
+      const docs = data[google.picker.Response.DOCUMENTS] || data.docs || [];
+      return docs.map((doc) => ({
+        id: doc[google.picker.Document.ID] || doc.id,
+        name: doc[google.picker.Document.NAME] || doc.name || doc.id,
+        mimeType: doc[google.picker.Document.MIME_TYPE] || doc.mimeType || '',
+      })).filter((d) => d.id);
+    }
+
+    function onPickerCallback(data) {
+      const action = data[google.picker.Response.ACTION] || data.action;
+      if (action === google.picker.Action.PICKED) {
+        const docs = normalizePickerDocs(data);
+        if (activeDriveManager && docs.length) {
+          const added = activeDriveManager.addDriveFiles(docs);
+          if (added > 0) {
+            document.getElementById(activeDriveManager.listId)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      }
+    }
+
+    async function openDrivePicker() {
+      try {
+        await ensureDriveReady();
+        if (!googleConfig.apiKey || !googleConfig.clientId) {
+          throw new Error('GOOGLE_CLIENT_ID et GOOGLE_API_KEY requis dans .env');
+        }
+        const token = await requestDriveToken();
+        const folderId = String(googleConfig.driveFolderId || '').trim();
+
+        const builder = new google.picker.PickerBuilder()
+          .setTitle(folderId ? 'MailAuto — dossier pièces jointes' : 'MailAuto — sélectionnez vos fichiers')
+          .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+          .setDeveloperKey(googleConfig.apiKey)
+          .setOAuthToken(token)
+          .setCallback(onPickerCallback);
+
+        if (folderId) {
+          const folderView = new google.picker.DocsView(google.picker.ViewId.DOCS)
+            .setParent(folderId)
+            .setIncludeFolders(true)
+            .setSelectFolderEnabled(false)
+            .setMode(google.picker.DocsViewMode.LIST);
+          builder.addView(folderView);
+        } else {
+          const allDriveView = new google.picker.DocsView(google.picker.ViewId.DOCS)
+            .setIncludeFolders(false)
+            .setSelectFolderEnabled(false)
+            .setMode(google.picker.DocsViewMode.LIST);
+          builder
+            .enableFeature(google.picker.Feature.SUPPORT_DRIVES)
+            .addView(allDriveView)
+            .addView(google.picker.ViewId.PDFS)
+            .addView(google.picker.ViewId.DOCS_IMAGES);
+        }
+
+        const appId = String(googleConfig.appId || '').trim();
+        if (/^\d+$/.test(appId)) {
+          builder.setAppId(appId);
+        }
+
+        builder.build().setVisible(true);
+      } catch (err) {
+        if (err.message !== 'access_denied') {
+          alert(`Google Drive : ${err.message}`);
+        }
+      }
+    }
 
     async function apiFetch(url, options = {}) {
       const res = await fetch(url, { ...fetchOpts, ...options });
@@ -265,6 +475,188 @@
       el.classList.remove('hidden');
       setTimeout(() => el.classList.add('hidden'), 5000);
     }
+
+    function createAttachmentManager({ listId, countId, fileInputId, addBtnId, driveBtnId, countSuffix = '' }) {
+      const localFiles = [];
+      const driveFiles = [];
+
+      function totalCount() {
+        return localFiles.length + driveFiles.length;
+      }
+
+      function getLocalBytes() {
+        return localFiles.reduce((s, f) => s + f.size, 0);
+      }
+
+      function render() {
+        const list = document.getElementById(listId);
+        const countEl = document.getElementById(countId);
+        const items = [
+          ...localFiles.map((f, i) => ({ type: 'local', index: i, name: f.name, icon: '💻' })),
+          ...driveFiles.map((f, i) => ({ type: 'drive', index: i, name: f.name, icon: '☁️' })),
+        ];
+
+        if (!items.length) {
+          list.innerHTML = '<li class="text-xs text-slate-600 italic">Aucune pièce jointe sélectionnée</li>';
+        } else {
+          list.innerHTML = items.map((item) => `
+            <li class="flex items-center justify-between gap-2 p-2 rounded bg-slate-800 text-sm">
+              <span class="truncate text-slate-300">${item.icon} ${escapeHtml(item.name)}</span>
+              <button type="button" data-type="${item.type}" data-index="${item.index}"
+                class="text-red-400 hover:text-red-300 text-xs shrink-0">Retirer</button>
+            </li>
+          `).join('');
+
+          list.querySelectorAll('button[data-type]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const idx = Number(btn.dataset.index);
+              if (btn.dataset.type === 'local') localFiles.splice(idx, 1);
+              else driveFiles.splice(idx, 1);
+              render();
+            });
+          });
+        }
+
+        countEl.textContent = `${totalCount()} / ${MAX_ATTACHMENTS} fichiers · ${formatMb(getLocalBytes())} local · max 18 Mo total Gmail`;
+      }
+
+      function formatMb(bytes) {
+        return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+      }
+
+      function canAddFile(file) {
+        if (file.size > MAX_FILE_SIZE) {
+          alert(`« ${file.name} » dépasse 10 Mo par fichier.`);
+          return false;
+        }
+        if (getLocalBytes() + file.size > GMAIL_MAX_TOTAL) {
+          alert(`Limite Gmail : 18 Mo de pièces jointes au total. Compressez ou retirez des fichiers.`);
+          return false;
+        }
+        return true;
+      }
+
+      function canAddMore(n = 1) {
+        if (totalCount() + n > MAX_ATTACHMENTS) {
+          alert(`Maximum ${MAX_ATTACHMENTS} pièces jointes.`);
+          return false;
+        }
+        return true;
+      }
+
+      function addLocalFiles(fileList) {
+        for (const file of fileList) {
+          if (!canAddMore()) break;
+          if (!canAddFile(file)) continue;
+          localFiles.push(file);
+        }
+        render();
+      }
+
+      function addDriveFiles(docs) {
+        let added = 0;
+        for (const doc of docs) {
+          if (!canAddMore()) break;
+          if (doc.mimeType === 'application/vnd.google-apps.folder') continue;
+          if (driveFiles.some((d) => d.id === doc.id)) continue;
+          driveFiles.push({ id: doc.id, name: doc.name || doc.id, mimeType: doc.mimeType });
+          added++;
+        }
+        if (added > 0) render();
+        return added;
+      }
+
+      function appendToFormData(formData) {
+        for (const file of localFiles) {
+          formData.append('attachments', file);
+        }
+        if (driveFiles.length) {
+          formData.append('driveFiles', JSON.stringify(driveFiles));
+          if (driveAccessToken) formData.append('driveAccessToken', driveAccessToken);
+        }
+      }
+
+      function reset() {
+        localFiles.length = 0;
+        driveFiles.length = 0;
+        document.getElementById(fileInputId).value = '';
+        render();
+      }
+
+      document.getElementById(addBtnId).addEventListener('click', () => {
+        document.getElementById(fileInputId).click();
+      });
+      document.getElementById(fileInputId).addEventListener('change', (e) => {
+        if (e.target.files?.length) addLocalFiles(e.target.files);
+        e.target.value = '';
+      });
+      document.getElementById(driveBtnId).addEventListener('click', () => {
+        activeDriveManager = manager;
+        openDrivePicker();
+      });
+
+      const manager = { listId, addLocalFiles, addDriveFiles, appendToFormData, reset, totalCount, render };
+      render();
+      return manager;
+    }
+
+    async function loadGoogleConfig() {
+      try {
+        const res = await apiFetch(`${API}/config/google`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        googleConfig = await res.json();
+      } catch (err) {
+        console.warn('Config Google indisponible:', err.message);
+        googleConfig = { enabled: false };
+      }
+      updateDriveButtonsState();
+      initDriveTokenClient();
+    }
+
+    function updateDriveButtonsState() {
+      const parts = [];
+      if (!googleConfig.enabled) {
+        parts.push('Google Drive : vérifiez GOOGLE_CLIENT_ID / GOOGLE_API_KEY dans .env');
+      }
+      if (googleConfig.driveFolderId) {
+        parts.push(`Dossier Drive configuré (${googleConfig.driveFolderId})`);
+      }
+      const hint = parts.join(' · ');
+      for (const id of ['templateDriveBtn', 'campaignDriveBtn']) {
+        const btn = document.getElementById(id);
+        btn.title = hint;
+        btn.classList.toggle('opacity-50', !googleConfig.enabled);
+      }
+    }
+
+    function showDriveAccessHelp() {
+      alert(
+        'Accès Google Drive refusé (app en mode test)\n\n' +
+        'Votre compte Gmail doit être ajouté comme « utilisateur test » :\n\n' +
+        '1. console.cloud.google.com → APIs et services\n' +
+        '2. Écran de consentement OAuth → Utilisateurs test\n' +
+        '3. Ajoutez votre adresse Gmail exacte\n' +
+        '4. Rechargez MailAuto et réessayez\n\n' +
+        'Utilisez le même compte Gmail que celui connecté dans le panel.'
+      );
+    }
+
+    const templateAttachMgr = createAttachmentManager({
+      listId: 'templatePendingList',
+      countId: 'templateAttachCount',
+      fileInputId: 'templateAttachments',
+      addBtnId: 'templateAddFilesBtn',
+      driveBtnId: 'templateDriveBtn',
+    });
+
+    const campaignAttachMgr = createAttachmentManager({
+      listId: 'campaignPendingList',
+      countId: 'campaignAttachCount',
+      fileInputId: 'campaignAttachments',
+      addBtnId: 'campaignAddFilesBtn',
+      driveBtnId: 'campaignDriveBtn',
+      countSuffix: "s'ajoutent à celles du template",
+    });
 
     let templatesCache = [];
     let keptAttachmentPaths = [];
@@ -367,6 +759,7 @@
       document.getElementById('cancelEditBtn').classList.add('hidden');
       keptAttachmentPaths = [];
       renderExistingAttachments([]);
+      templateAttachMgr.reset();
     }
 
     async function startEditTemplate(id) {
@@ -380,6 +773,7 @@
       document.getElementById('templateSubmitBtn').textContent = 'Mettre à jour';
       document.getElementById('cancelEditBtn').classList.remove('hidden');
       renderExistingAttachments(t.attachments || []);
+      templateAttachMgr.reset();
       document.getElementById('subject').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
@@ -464,11 +858,18 @@
       formData.append('htmlContent', document.getElementById('htmlContent').value);
       if (editingId) {
         formData.append('keepAttachments', JSON.stringify(keptAttachmentPaths));
+        const totalNew = keptAttachmentPaths.length + templateAttachMgr.totalCount();
+        if (totalNew > MAX_ATTACHMENTS) {
+          showMessage(msg, `Maximum ${MAX_ATTACHMENTS} pièces jointes au total.`, true);
+          btn.disabled = false;
+          return;
+        }
+      } else if (templateAttachMgr.totalCount() > MAX_ATTACHMENTS) {
+        showMessage(msg, `Maximum ${MAX_ATTACHMENTS} pièces jointes.`, true);
+        btn.disabled = false;
+        return;
       }
-      const files = document.getElementById('templateAttachments').files;
-      for (const file of files) {
-        formData.append('attachments', file);
-      }
+      templateAttachMgr.appendToFormData(formData);
 
       try {
         const url = editingId ? `${API}/templates/${editingId}` : `${API}/templates`;
@@ -500,10 +901,7 @@
       const formData = new FormData();
       formData.append('templateId', document.getElementById('templateSelect').value);
       formData.append('emails', document.getElementById('emails').value);
-      const files = document.getElementById('campaignAttachments').files;
-      for (const file of files) {
-        formData.append('attachments', file);
-      }
+      campaignAttachMgr.appendToFormData(formData);
 
       try {
         const res = await apiFetch(`${API}/send-bulk`, {
@@ -512,7 +910,8 @@
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Erreur');
-        e.target.reset();
+        document.getElementById('emails').value = '';
+        campaignAttachMgr.reset();
         updateTemplateAttachmentsHint();
         const pjMsg = data.attachments ? ` (${data.attachments} PJ)` : '';
         showMessage(msg, data.message + pjMsg);
@@ -570,11 +969,15 @@
     });
 
     checkAuth().then(() => {
+      loadGoogleConfig();
       loadGmailStatus();
       loadTemplates();
       loadLogs();
     });
     setInterval(loadLogs, 10_000);
+
+    if (typeof gapi !== 'undefined') window.gapiLoaded();
+    if (typeof google !== 'undefined' && google.accounts) window.gisLoaded();
   </script>
 </body>
 </html>

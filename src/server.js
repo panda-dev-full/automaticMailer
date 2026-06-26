@@ -20,7 +20,32 @@ const {
   deleteAttachmentFiles,
   parseKeepAttachments,
   filterKeptAttachments,
+  assertAttachmentLimit,
+  assertGmailMessageSize,
+  MAX_ATTACHMENTS,
 } = require('./attachments');
+const { getGoogleConfig, parseDriveFilesField, importFromDrive } = require('./drive');
+
+async function resolveIncomingAttachments(req, subdir, existingKept = []) {
+  const local = filesToAttachments(req.files);
+  let drive = [];
+  try {
+    const driveList = parseDriveFilesField(req.body.driveFiles);
+    if (driveList.length) {
+      drive = await importFromDrive(driveList, req.body.driveAccessToken, 'drive');
+    }
+    const incoming = mergeAttachments(local, drive);
+    assertAttachmentLimit(existingKept.length + incoming.length);
+    return mergeAttachments(existingKept, incoming);
+  } catch (err) {
+    deleteAttachmentFiles(mergeAttachments(local, drive));
+    throw err;
+  }
+}
+
+function cleanupOnError(req) {
+  deleteAttachmentFiles(filesToAttachments(req.files));
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -45,6 +70,10 @@ app.get('/', (req, res) => {
 });
 
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+
+app.get('/api/config/google', requireAuth, (_req, res) => {
+  res.json(getGoogleConfig());
+});
 
 app.get('/api/smtp', requireAuth, async (req, res) => {
   try {
@@ -132,7 +161,7 @@ app.get('/api/templates/:id', requireAuth, async (req, res) => {
 
 app.post('/api/templates', requireAuth, (req, res, next) => {
   req.uploadSubdir = 'templates';
-  upload.array('attachments', 10)(req, res, (err) => {
+  upload.array('attachments', MAX_ATTACHMENTS)(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.message });
     next();
   });
@@ -140,10 +169,11 @@ app.post('/api/templates', requireAuth, (req, res, next) => {
   try {
     const { subject, htmlContent } = req.body;
     if (!subject || !htmlContent) {
-      deleteAttachmentFiles(filesToAttachments(req.files));
+      cleanupOnError(req);
       return res.status(400).json({ error: 'Sujet et contenu HTML requis.' });
     }
-    const attachments = filesToAttachments(req.files);
+    const attachments = await resolveIncomingAttachments(req, 'templates');
+    assertGmailMessageSize(attachments, htmlContent);
     const template = await prisma.emailTemplate.create({
       data: {
         subject,
@@ -156,14 +186,15 @@ app.post('/api/templates', requireAuth, (req, res, next) => {
       attachments: parseAttachmentsJson(template.attachmentsJson),
     });
   } catch (err) {
+    cleanupOnError(req);
     console.error(err);
-    res.status(500).json({ error: 'Impossible de créer le template.' });
+    res.status(400).json({ error: err.message || 'Impossible de créer le template.' });
   }
 });
 
 app.put('/api/templates/:id', requireAuth, (req, res, next) => {
   req.uploadSubdir = 'templates';
-  upload.array('attachments', 10)(req, res, (err) => {
+  upload.array('attachments', MAX_ATTACHMENTS)(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.message });
     next();
   });
@@ -172,13 +203,13 @@ app.put('/api/templates/:id', requireAuth, (req, res, next) => {
     const id = Number(req.params.id);
     const existing = await prisma.emailTemplate.findUnique({ where: { id } });
     if (!existing) {
-      deleteAttachmentFiles(filesToAttachments(req.files));
+      cleanupOnError(req);
       return res.status(404).json({ error: 'Template introuvable.' });
     }
 
     const { subject, htmlContent } = req.body;
     if (!subject || !htmlContent) {
-      deleteAttachmentFiles(filesToAttachments(req.files));
+      cleanupOnError(req);
       return res.status(400).json({ error: 'Sujet et contenu HTML requis.' });
     }
 
@@ -187,13 +218,14 @@ app.put('/api/templates/:id', requireAuth, (req, res, next) => {
     const { kept, removed } = filterKeptAttachments(currentAttachments, keepPaths);
     deleteAttachmentFiles(removed);
 
-    const newAttachments = mergeAttachments(kept, filesToAttachments(req.files));
+    const attachments = await resolveIncomingAttachments(req, 'templates', kept);
+    assertGmailMessageSize(attachments, htmlContent);
     const template = await prisma.emailTemplate.update({
       where: { id },
       data: {
         subject,
         htmlContent,
-        attachmentsJson: serializeAttachments(newAttachments),
+        attachmentsJson: serializeAttachments(attachments),
       },
     });
     res.json({
@@ -201,8 +233,9 @@ app.put('/api/templates/:id', requireAuth, (req, res, next) => {
       attachments: parseAttachmentsJson(template.attachmentsJson),
     });
   } catch (err) {
+    cleanupOnError(req);
     console.error(err);
-    res.status(500).json({ error: 'Impossible de modifier le template.' });
+    res.status(400).json({ error: err.message || 'Impossible de modifier le template.' });
   }
 });
 
@@ -225,7 +258,7 @@ app.delete('/api/templates/:id', requireAuth, async (req, res) => {
 
 app.post('/api/send-bulk', requireAuth, (req, res, next) => {
   req.uploadSubdir = 'campaigns';
-  upload.array('attachments', 10)(req, res, (err) => {
+  upload.array('attachments', MAX_ATTACHMENTS)(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.message });
     next();
   });
@@ -233,13 +266,13 @@ app.post('/api/send-bulk', requireAuth, (req, res, next) => {
   try {
     const { emails, templateId } = req.body;
     if (!emails || !templateId) {
-      deleteAttachmentFiles(filesToAttachments(req.files));
+      cleanupOnError(req);
       return res.status(400).json({ error: 'Liste emails et templateId requis.' });
     }
 
     const smtp = await getSmtpStatus();
     if (!smtp.configured) {
-      deleteAttachmentFiles(filesToAttachments(req.files));
+      cleanupOnError(req);
       return res.status(400).json({ error: 'Configurez Gmail dans le panel avant d\'envoyer.' });
     }
 
@@ -247,7 +280,7 @@ app.post('/api/send-bulk', requireAuth, (req, res, next) => {
       where: { id: Number(templateId) },
     });
     if (!template) {
-      deleteAttachmentFiles(filesToAttachments(req.files));
+      cleanupOnError(req);
       return res.status(404).json({ error: 'Template introuvable.' });
     }
 
@@ -257,13 +290,15 @@ app.post('/api/send-bulk', requireAuth, (req, res, next) => {
       .filter((e) => e.length > 0);
 
     if (emailList.length === 0) {
-      deleteAttachmentFiles(filesToAttachments(req.files));
+      cleanupOnError(req);
       return res.status(400).json({ error: 'Aucune adresse email valide.' });
     }
 
     const templateAttachments = parseAttachmentsJson(template.attachmentsJson);
-    const campaignAttachments = filesToAttachments(req.files);
+    const campaignAttachments = await resolveIncomingAttachments(req, 'campaigns');
     const allAttachments = mergeAttachments(templateAttachments, campaignAttachments);
+    assertAttachmentLimit(allAttachments.length);
+    assertGmailMessageSize(allAttachments, template.htmlContent);
     const attachmentsJson = serializeAttachments(allAttachments);
 
     const queueEntries = emailList.map((to) => ({
@@ -283,8 +318,9 @@ app.post('/api/send-bulk', requireAuth, (req, res, next) => {
       attachments: allAttachments.length,
     });
   } catch (err) {
+    cleanupOnError(req);
     console.error(err);
-    res.status(500).json({ error: "Impossible d'ajouter les emails à la file." });
+    res.status(400).json({ error: err.message || "Impossible d'ajouter les emails à la file." });
   }
 });
 

@@ -4,6 +4,10 @@ const multer = require('multer');
 
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_ATTACHMENTS = 25;
+/** Limite Gmail ~25 Mo message complet ; marge pour encodage MIME base64 + en-têtes */
+const GMAIL_MAX_MESSAGE_BYTES = 25 * 1024 * 1024;
+const GMAIL_SAFE_ATTACHMENT_BYTES = 18 * 1024 * 1024;
 
 function ensureUploadsDir(subdir) {
   const dir = path.join(UPLOADS_DIR, subdir);
@@ -25,7 +29,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: MAX_FILE_SIZE, files: 10 },
+  limits: { fileSize: MAX_FILE_SIZE, files: MAX_ATTACHMENTS },
 });
 
 function filesToAttachments(files) {
@@ -34,7 +38,47 @@ function filesToAttachments(files) {
     filename: f.originalname,
     path: path.relative(__dirname, f.path).replace(/\\/g, '/'),
     mimetype: f.mimetype,
+    size: f.size,
   }));
+}
+
+function getAttachmentFileSize(att) {
+  if (!att?.path) return att?.size || 0;
+  const fullPath = path.join(__dirname, att.path);
+  if (!fs.existsSync(fullPath)) return att.size || 0;
+  return fs.statSync(fullPath).size;
+}
+
+function getTotalAttachmentsBytes(attachments) {
+  return attachments.reduce((sum, a) => sum + getAttachmentFileSize(a), 0);
+}
+
+function formatMegabytes(bytes) {
+  return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+}
+
+function estimateMessageBytes(attachments, htmlBody = '') {
+  const bodyBytes = Buffer.byteLength(htmlBody || '', 'utf8');
+  const rawAttach = getTotalAttachmentsBytes(attachments);
+  const encodedAttach = Math.ceil(rawAttach * 4 / 3);
+  return bodyBytes + encodedAttach + 4096;
+}
+
+function assertGmailMessageSize(attachments, htmlBody = '') {
+  const totalRaw = getTotalAttachmentsBytes(attachments);
+  if (totalRaw > GMAIL_SAFE_ATTACHMENT_BYTES) {
+    throw new Error(
+      `Pièces jointes trop volumineuses (${formatMegabytes(totalRaw)}). ` +
+      `Maximum recommandé : ${formatMegabytes(GMAIL_SAFE_ATTACHMENT_BYTES)} (limite Gmail 25 Mo par message).`
+    );
+  }
+  const estimated = estimateMessageBytes(attachments, htmlBody);
+  if (estimated > GMAIL_MAX_MESSAGE_BYTES) {
+    throw new Error(
+      `Message trop volumineux pour Gmail (≈ ${formatMegabytes(estimated)}). ` +
+      `Réduisez les pièces jointes ou le contenu HTML.`
+    );
+  }
 }
 
 function parseAttachmentsJson(json) {
@@ -100,8 +144,15 @@ function filterKeptAttachments(existing, keepPaths) {
   return { kept, removed };
 }
 
+function assertAttachmentLimit(count, label = 'pièces jointes') {
+  if (count > MAX_ATTACHMENTS) {
+    throw new Error(`Maximum ${MAX_ATTACHMENTS} ${label} autorisées.`);
+  }
+}
+
 module.exports = {
   upload,
+  ensureUploadsDir,
   filesToAttachments,
   parseAttachmentsJson,
   serializeAttachments,
@@ -110,4 +161,11 @@ module.exports = {
   attachmentsToNodemailer,
   parseKeepAttachments,
   filterKeptAttachments,
+  assertAttachmentLimit,
+  assertGmailMessageSize,
+  getTotalAttachmentsBytes,
+  formatMegabytes,
+  MAX_ATTACHMENTS,
+  MAX_FILE_SIZE,
+  GMAIL_SAFE_ATTACHMENT_BYTES,
 };
