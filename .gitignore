@@ -1,0 +1,20 @@
+# Dependencies
+src/node_modules/
+
+# Environment & secrets
+src/.env
+
+# Database
+src/prisma/dev.db
+src/prisma/dev.db-journal
+
+# Uploads
+src/uploads/
+
+# Prisma generated
+src/generated/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

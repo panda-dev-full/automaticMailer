@@ -1,0 +1,41 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id       Int    @id @default(autoincrement())
+  email    String @unique
+  password String
+}
+
+model SmtpConfig {
+  id        Int      @id @default(1)
+  gmailUser String?
+  gmailPass String?
+  updatedAt DateTime @updatedAt
+}
+
+model EmailTemplate {
+  id              Int      @id @default(autoincrement())
+  subject         String
+  htmlContent     String
+  attachmentsJson String?
+  createdAt       DateTime @default(now())
+}
+
+model EmailQueue {
+  id              Int       @id @default(autoincrement())
+  to              String
+  subject         String
+  bodyHtml        String
+  attachmentsJson String?
+  status          String    @default("PENDING")
+  attempts     Int       @default(0)
+  errorMessage String?
+  scheduledAt  DateTime  @default(now())
+  processedAt  DateTime?
+}
